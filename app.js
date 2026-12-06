@@ -1,5 +1,7 @@
 ﻿import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
 
@@ -36,14 +38,25 @@ scene.add(rig);
 const camera = new THREE.PerspectiveCamera(70, window.innerWidth / window.innerHeight, 0.05, 500);
 rig.add(camera);
 
-scene.add(new THREE.HemisphereLight(0xe8f1ff, 0xb8a68c, 1.25));   // warm neutral bounce so ceilings stay white
-const sun = new THREE.DirectionalLight(0xfff4d6, 2.2);
+const hemi = new THREE.HemisphereLight(0xfff8ee, 0xc4b59d, 0.35);   // warm neutral fill for non-lightmapped trim/furniture
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.2);
 sun.position.set(-25, 40, 18);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, far: 120 });
 scene.add(sun);
-scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+const ambient = new THREE.AmbientLight(0xffffff, 0.05);
+scene.add(ambient);
+
+new RGBELoader().load('./assets/sky.hdr', (hdr) => {   // CC0 Poly Haven sky: background + image-based lighting
+  hdr.mapping = THREE.EquirectangularReflectionMapping;
+  scene.environment = hdr;
+  scene.background = hdr;
+  scene.fog = null;
+}, undefined, () => {});
 
 const ground = new THREE.Mesh(new THREE.CircleGeometry(150, 64), new THREE.MeshStandardMaterial({ color: 0x6f8f4e, roughness: 1 }));
 ground.rotation.x = -Math.PI / 2;
@@ -53,33 +66,94 @@ ground.name = 'Ground';
 scene.add(ground);
 
 const groups = { roof: [], ceiling: [], walkable: [ground], solid: [], furniture: [] };
+const COLLIDERS = new Set(['IfcFurniture', 'IfcSanitaryTerminal', 'IfcLightFixture', 'IfcRailing']);
 let house = null;
 let ghost = null;
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x1f2933, transparent: true, opacity: 0.45 });
+const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
+const loader = new GLTFLoader().setDRACOLoader(draco);
 
-new GLTFLoader().load('./assets/house.glb', (gltf) => {
+function clsOf(o) {             // IFC class from the nearest ancestor named "Class|Id|..."
+  for (let n = o; n; n = n.parent) if (n.name && n.name.includes('|')) return n.name.split('|')[0];
+  return '';
+}
+
+function onHouse(gltf, realistic) {
   house = gltf.scene;
   house.traverse((o) => {
     if (!o.isMesh) return;
-    const cls = (o.name || o.parent?.name || '').split('|')[0];
+    const cls = clsOf(o);
     o.castShadow = !o.material.transparent;
     o.receiveShadow = true;
-    o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMat));  // crisp edges read better in VR
-    if (cls === 'IfcRoof') groups.roof.push(o);
-    if (cls === 'IfcCovering') groups.ceiling.push(o);
+    if (!realistic) o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMat));
+    if (realistic && COLLIDERS.has(cls)) o.visible = false;     // invisible stand-ins keep collisions honest
+    if (cls === 'Ground') { groups.walkable.push(o); ground.visible = false; }
+    if (cls === 'IfcRoof' || `${o.name} ${o.parent?.name || ''}`.includes('FASCIA')) groups.roof.push(o);
+    else if (cls === 'IfcCovering') groups.ceiling.push(o);
     if (cls === 'IfcSlab' || cls === 'IfcStairFlight') groups.walkable.push(o);
     if (cls === 'IfcWall' || cls === 'IfcWindow' || cls === 'IfcRailing') groups.solid.push(o);
-    if (cls === 'IfcFurniture' || cls === 'IfcSanitaryTerminal' || cls === 'IfcLightFixture') groups.furniture.push(o);
+    if (/^Ifc(Furniture|Sanitary|Light)/.test(cls) && (cls.endsWith('Decor') || !realistic)) groups.furniture.push(o);
     if (cls === 'IfcFurniture' || cls === 'IfcSanitaryTerminal' || cls === 'IfcBuildingElementProxy') groups.solid.push(o);
   });
   scene.add(house);
-  status.textContent = `Loaded ${groups.solid.length + groups.walkable.length + groups.roof.length} parts · 1:1 scale`;
+  if (realistic) applyLightmap(house);
+  status.textContent = `${realistic ? 'Realistic' : 'Massing'} model · 1:1 scale`;
   const q = new URLSearchParams(location.search);   // shareable links: ?vp=Living or ?mode=orbit&roof=0
   if (q.get('roof') === '0') document.getElementById('btn-roof').click();
   if (q.get('mode') === 'orbit') { setMode('orbit'); return; }
   if (q.get('dollhouse') === '1') { setDollhouse(true); return; }
   goTo(VIEWPOINTS.find((v) => v.name.toLowerCase().startsWith((q.get('vp') || '').toLowerCase())) || VIEWPOINTS[0]);
-}, undefined, (err) => { status.textContent = `Model failed to load: ${err.message || err}`; });
+}
+
+const fail = (err) => { status.textContent = `Model failed to load: ${err.message || err}`; };
+
+// Baked Cycles lighting (sun + sky + bounce) lives in one atlas on UV2. Stored as (L / 4) ^ (1/2.2) in sRGB.
+// MeshStandardMaterial divides lightMap by PI internally, so scale by PI to match physical irradiance.
+const LIGHTMAP_SCALE = 3.2 * Math.PI;
+function applyLightmap(root) {
+  new THREE.TextureLoader().load('./assets/lightmap.jpg', (lm) => {
+    lm.colorSpace = THREE.SRGBColorSpace;
+    lm.channel = 1;
+    lm.flipY = false;
+    const bakedCache = new Map();
+    const otherCache = new Map();
+    root.traverse((o) => {
+      if (!o.isMesh || o.material.transparent) return;
+      const m = o.material;
+      const cls = clsOf(o);
+      if (o.geometry.attributes.uv1) {
+        if (!bakedCache.has(m)) {
+          const mat = m.clone();
+          mat.lightMap = lm;
+          mat.lightMapIntensity = LIGHTMAP_SCALE;
+          mat.envMapIntensity = mat.metalness > 0.3 ? 0.6 : 0.10;
+          mat.needsUpdate = true;
+          bakedCache.set(m, mat);
+        }
+        o.material = bakedCache.get(m);
+      } else {
+        if (!otherCache.has(m)) {
+          const mat = m.clone();
+          mat.envMapIntensity = cls === 'Ground' ? 0.55 : 0.25;
+          mat.needsUpdate = true;
+          otherCache.set(m, mat);
+        }
+        o.material = otherCache.get(m);
+      }
+    });
+    hemi.color.setHex(0xfff8ee);
+    hemi.groundColor.setHex(0xc4b59d);
+    hemi.intensity = 0.35;
+    ambient.intensity = 0.05;
+    sun.intensity = 2.2;
+    status.textContent = 'Realistic model · baked lighting · 1:1 scale';
+  }, undefined, () => {});                          // no atlas published: keep real-time lighting
+}
+const wantMassing = new URLSearchParams(location.search).get('style') === 'massing';
+if (wantMassing) loader.load('./assets/house.glb', (g) => onHouse(g, false), undefined, fail);
+else loader.load('./assets/house_real.glb', (g) => onHouse(g, true),
+  (e) => { if (e.total) status.textContent = `Loading realistic model… ${Math.round(100 * e.loaded / e.total)}%`; },
+  () => loader.load('./assets/house.glb', (g) => onHouse(g, false), undefined, fail));
 
 // ---------- navigation helpers ----------
 const ray = new THREE.Raycaster();
