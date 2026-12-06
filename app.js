@@ -11,7 +11,7 @@ const VIEWPOINTS = [
   { name: 'Porch', at: plan(-1.3, 2.4, 0), yaw: -90 },
   { name: 'Entry', at: plan(0.9, -3.6, 0), yaw: -90 },
   { name: 'Living', at: plan(4.6, -2.0, 0), yaw: 0 },
-  { name: 'Kitchen', at: plan(11.0, -1.0, 0), yaw: 90 },
+  { name: 'Kitchen', at: plan(11.4, 0.9, 0), yaw: 135 },
   { name: 'Master', at: plan(5.3, -9.6, 0), yaw: 180 },
   { name: 'Playroom (basement)', at: plan(4.8, 1.2, -3.048), yaw: 0 },
   { name: 'Yard', at: plan(-9.0, 2.0, GRADE_M), yaw: -90 },
@@ -52,7 +52,7 @@ ground.receiveShadow = true;
 ground.name = 'Ground';
 scene.add(ground);
 
-const groups = { roof: [], ceiling: [], walkable: [ground], solid: [] };
+const groups = { roof: [], ceiling: [], walkable: [ground], solid: [], furniture: [] };
 let house = null;
 let ghost = null;
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x1f2933, transparent: true, opacity: 0.45 });
@@ -69,6 +69,8 @@ new GLTFLoader().load('./assets/house.glb', (gltf) => {
     if (cls === 'IfcCovering') groups.ceiling.push(o);
     if (cls === 'IfcSlab' || cls === 'IfcStairFlight') groups.walkable.push(o);
     if (cls === 'IfcWall' || cls === 'IfcWindow' || cls === 'IfcRailing') groups.solid.push(o);
+    if (cls === 'IfcFurniture' || cls === 'IfcSanitaryTerminal' || cls === 'IfcLightFixture') groups.furniture.push(o);
+    if (cls === 'IfcFurniture' || cls === 'IfcSanitaryTerminal' || cls === 'IfcBuildingElementProxy') groups.solid.push(o);
   });
   scene.add(house);
   status.textContent = `Loaded ${groups.solid.length + groups.walkable.length + groups.roof.length} parts · 1:1 scale`;
@@ -101,10 +103,15 @@ function applyLook() {
   }
 }
 
+function upFacing(hit, minY) {   // face normals are mesh-local; compare in world space
+  if (!hit.face) return false;
+  return hit.face.normal.clone().transformDirection(hit.object.matrixWorld).y > minY;
+}
+
 function floorBelow(p, maxUp = 0.45) {
   ray.set(new THREE.Vector3(p.x, p.y + maxUp + 0.05, p.z), DOWN);
   ray.far = 6;
-  const hit = ray.intersectObjects(groups.walkable, false).find((h) => h.face && h.face.normal.y > 0.5);
+  const hit = ray.intersectObjects(groups.walkable, false).find((h) => upFacing(h, 0.5));
   return hit ? hit.point.y : null;
 }
 
@@ -138,6 +145,7 @@ function toggleBtn(id, fn) {
 }
 const roofBtn = toggleBtn('btn-roof', (on) => setVisible(groups.roof, on));
 toggleBtn('btn-ceiling', (on) => setVisible(groups.ceiling, on));
+toggleBtn('btn-furniture', (on) => setVisible(groups.furniture, on));
 toggleBtn('btn-ghost', (on) => {
   if (ghost) { ghost.visible = on; return; }
   if (!on) return;
@@ -227,7 +235,7 @@ function updateArc(origin, dir) {
     ray.set(prev, seg.clone().normalize()); ray.far = seg.length();
     const hit = ray.intersectObjects(blockers, false)[0];
     if (hit) {
-      if (groups.walkable.includes(hit.object) && hit.face.normal.y > 0.65) target = hit.point.clone();
+      if (groups.walkable.includes(hit.object) && upFacing(hit, 0.65)) target = hit.point.clone();
       pts.push(hit.point);
       break;
     }
