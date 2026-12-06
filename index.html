@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>House Studio — WebXR Walkthrough</title>
+  <style>
+    :root { --glass: rgba(14, 22, 30, 0.86); --accent: #4ea8de; --text: #f1f5f9; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { overflow: hidden; background: #a9c7e3; font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: var(--text); }
+    #hud { position: fixed; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 10; max-width: 330px; }
+    .card { background: var(--glass); border: 1px solid rgba(255,255,255,.15); border-radius: 12px; padding: 10px 12px; backdrop-filter: blur(8px); }
+    h1 { font-size: 15px; letter-spacing: .02em; }
+    .muted { font-size: 12px; opacity: .78; line-height: 1.45; margin-top: 4px; }
+    .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    button { background: rgba(255,255,255,.08); color: var(--text); border: 1px solid rgba(255,255,255,.2); border-radius: 8px;
+             padding: 6px 9px; font-size: 12px; cursor: pointer; }
+    button.active { background: var(--accent); border-color: var(--accent); color: #0b1620; font-weight: 600; }
+    #status { position: fixed; bottom: 12px; left: 12px; font-size: 12px; z-index: 10; }
+    #VRButton { z-index: 20 !important; }
+  </style>
+  <script type="importmap">
+    { "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/" } }
+  </script>
+</head>
+<body>
+  <div id="hud">
+    <div class="card">
+      <h1>House Studio · <span id="variant-name">baseline</span></h1>
+      <div class="muted">Desktop: left-drag look · hold right mouse (or T) to aim the teleport arc, release to jump · WASD move · Shift run.<br/>
+        VR (either hand): stick forward aims the arc, release to jump · point up + stick forward 1.8 s to fly ·
+        trigger + stick walks · stick ← → turns · A roof · B next viewpoint · hold grip 1 s for dollhouse.</div>
+    </div>
+    <div class="card">
+      <div class="muted">Mode</div>
+      <div class="row"><button id="btn-walk" class="active">Walk</button><button id="btn-orbit">Orbit</button><button id="btn-dollhouse">Dollhouse 1:14</button></div>
+      <div class="muted">Layers</div>
+      <div class="row">
+        <button id="btn-roof" class="active">Roof</button><button id="btn-ceiling" class="active">Ceilings</button>
+        <button id="btn-ghost">Original (2023) ghost</button>
+      </div>
+      <div class="muted">Viewpoints</div>
+      <div class="row" id="viewpoints"></div>
+    </div>
+  </div>
+  <div id="status" class="card">Loading model…</div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
