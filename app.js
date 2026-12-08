@@ -4,7 +4,10 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js';
+import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=189649bc29';
+
+const ASSET_V = new URL(import.meta.url).searchParams.get('v') || '';
+const withV = (url) => (ASSET_V ? `${url}?v=${ASSET_V}` : url);
 
 // Plan coordinates (m, Z-up) map to three.js as (x, z, -y).
 const plan = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
@@ -65,7 +68,7 @@ scene.add(sun);
 const ambient = new THREE.AmbientLight(0xffffff, 0.05);
 scene.add(ambient);
 
-new RGBELoader().load('./assets/sky.hdr', (hdr) => {   // CC0 Poly Haven sky: background + image-based lighting
+new RGBELoader().load(withV('./assets/sky.hdr'), (hdr) => {   // CC0 Poly Haven sky: background + image-based lighting
   hdr.mapping = THREE.EquirectangularReflectionMapping;
   scene.environment = hdr;
   scene.background = hdr;
@@ -222,12 +225,12 @@ function applyLightmap(root, lightmapUrl) {
     hemi.intensity = 0.35;
     ambient.intensity = 0.05;
     sun.intensity = 2.2;
-    if (!dollhouse) status.textContent = '35806 Ground Slab · baked lighting · 1:1 scale';
+    if (!dollhouse) status.textContent = `35806 Ground Slab · baked lighting · 1:1 scale${ASSET_V ? ` · ${ASSET_V}` : ''}`;
   }, undefined, () => {});                          // no atlas published: keep real-time lighting
 }
 
-const SLAB_REAL = './assets/house_real_hybrid_slab.glb';
-const SLAB_MASSING = './assets/house_hybrid_slab.glb';
+const SLAB_REAL = withV('./assets/house_real_hybrid_slab.glb');
+const SLAB_MASSING = withV('./assets/house_hybrid_slab.glb');
 function onModelLoaded(gltf, realistic) {
   const root = gltf.scene;
   const { groups: g, hasGround } = buildGroups(root, realistic);
@@ -239,7 +242,7 @@ function onModelLoaded(gltf, realistic) {
   schemes.indexLiveMaterials(root);
   const q = new URLSearchParams(location.search);
   setScheme(q.get('scheme') || 'navy', false);
-  if (realistic) applyLightmap(root, './assets/lightmap_hybrid_slab.jpg');
+  if (realistic) applyLightmap(root, withV('./assets/lightmap_hybrid_slab.jpg'));
   const fl = q.get('floor');
   if (q.get('roof') === '0' && roofBtn.classList.contains('active')) roofBtn.click();
   if (q.get('mode') === 'orbit') {
