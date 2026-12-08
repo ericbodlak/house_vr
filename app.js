@@ -14,7 +14,7 @@ const VIEWPOINTS = [
   { name: 'Entry', at: plan(1.0, -3.5, 0), yaw: 180 },
   { name: 'Living', at: plan(4.6, -3.8, 0), yaw: -105 },
   { name: 'Kitchen', at: plan(8.8, -1.8, 0), yaw: -65 },
-  { name: 'Master', at: plan(5.3, -9.6, 0), yaw: 180 },
+  { name: 'Master', at: plan(4.2, -9.6, 0), yaw: -90 },
   { name: 'Playroom (basement)', at: plan(2.0, 2.4, -2.7686), yaw: -90 },
   { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
   { name: 'Loft', at: plan(0.55, 2.45, 2.7686), yaw: -90, pitch: -16, eye: 1.0 },
@@ -69,7 +69,7 @@ ground.receiveShadow = true;
 ground.name = 'Ground';
 scene.add(ground);
 
-let groups = { roof: [], ceiling: [], walkable: [ground], solid: [], furniture: [] };
+let groups = { roof: [], ceiling: [], walkable: [ground], solid: [], furniture: [], items: [] };
 const COLLIDERS = new Set(['IfcFurniture', 'IfcSanitaryTerminal', 'IfcLightFixture', 'IfcRailing']);
 let ghost = null;
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x1f2933, transparent: true, opacity: 0.45 });
@@ -77,34 +77,79 @@ const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/ve
 const loader = new GLTFLoader().setDRACOLoader(draco);
 const wantMassing = new URLSearchParams(location.search).get('style') === 'massing';
 
-function clsOf(o) {             // IFC class from the nearest ancestor named "Class|Id|..."
-  for (let n = o; n; n = n.parent) if (n.name && n.name.includes('|')) return n.name.split('|')[0];
-  return '';
+function elemInfo(o) {          // IFC/detail class + id + top-most semantic ancestor named "Class|Id|..."
+  let info = { cls: '', id: '', node: null };
+  for (let n = o; n; n = n.parent) {
+    if (n.name && n.name.includes('|')) {
+      const parts = n.name.split('|');
+      info = { cls: parts[0], id: parts[1] || '', node: n };
+    }
+  }
+  return info;
 }
+function clsOf(o) { return elemInfo(o).cls; }
 
-function applyLayerToggles() {
-  setVisible(groups.roof, roofBtn.classList.contains('active'));
-  setVisible(groups.ceiling, ceilBtn.classList.contains('active'));
-  setVisible(groups.furniture, furnBtn.classList.contains('active'));
+const FLOOR_RANK = { basement: 0, main: 1, attic: 2 };
+const MAX_RANK = { basement: 0, main: 1, loft: 2, all: 2 };
+let activeFloor = 'all';
+
+function applyVisibility() {
+  const maxRank = MAX_RANK[activeFloor] ?? 2;
+  const showRoof = activeFloor === 'all' && roofBtn.classList.contains('active');
+  const showCeil = activeFloor === 'all' && ceilBtn.classList.contains('active');
+  const showFurn = furnBtn.classList.contains('active');
+  for (const it of groups.items) {
+    if (it.kind === 'roof') it.obj.visible = showRoof;
+    else if (it.kind === 'ceiling') it.obj.visible = showCeil;
+    else if (it.kind === 'furniture') it.obj.visible = showFurn && FLOOR_RANK[it.floor] <= maxRank;
+    else it.obj.visible = FLOOR_RANK[it.floor] <= maxRank;
+  }
 }
 
 function buildGroups(root, realistic) {
-  const g = { roof: [], ceiling: [], walkable: [ground], solid: [], furniture: [] };
+  root.updateMatrixWorld(true);
+  const g = { roof: [], ceiling: [], walkable: [ground], solid: [], furniture: [], items: [] };
+  const boxCache = new Map();
   let hasGround = false;
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const cls = clsOf(o);
+    const { cls, id, node } = elemInfo(o);
     o.castShadow = !o.material.transparent;
     o.receiveShadow = true;
     if (!realistic) o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMat));
     if (realistic && COLLIDERS.has(cls)) o.visible = false;     // invisible stand-ins keep collisions honest
     if (cls === 'Ground') { g.walkable.push(o); hasGround = true; }
-    if (cls === 'IfcRoof' || `${o.name} ${o.parent?.name || ''}`.includes('FASCIA')) g.roof.push(o);
-    else if (cls === 'IfcCovering') g.ceiling.push(o);
     if (cls === 'IfcSlab' || cls === 'IfcStairFlight') g.walkable.push(o);
     if (cls === 'IfcWall' || cls === 'IfcWindow' || cls === 'IfcRailing') g.solid.push(o);
-    if (/^Ifc(Furniture|Sanitary|Light)/.test(cls) && (cls.endsWith('Decor') || !realistic)) g.furniture.push(o);
     if (cls === 'IfcFurniture' || cls === 'IfcSanitaryTerminal' || cls === 'IfcBuildingElementProxy') g.solid.push(o);
+
+    if ((realistic && COLLIDERS.has(cls)) || cls === 'Ground') return;
+
+    let kind = 'arch', floor = 'main';
+    if (cls === 'Detail-roof' || cls === 'IfcRoof' || `${o.name} ${o.parent?.name || ''}`.includes('FASCIA')) {
+      kind = 'roof'; floor = 'attic'; g.roof.push(o);
+    } else if (cls === 'IfcCovering') {
+      kind = 'ceiling'; floor = 'main'; g.ceiling.push(o);
+    } else if (cls === 'Detail-basement') {
+      floor = 'basement';
+    } else if (cls === 'Detail-main') {
+      floor = 'main';
+    } else if (cls === 'Detail-attic') {
+      floor = 'attic';
+    } else {
+      const isFurn = /^Ifc(Furniture|Sanitary|Light)/.test(cls) && (cls.endsWith('Decor') || !realistic);
+      if (isFurn) { kind = 'furniture'; g.furniture.push(o); }
+      if (cls === 'IfcSlab') floor = id === 'F-base2' ? 'basement' : (id === 'F-loft' ? 'attic' : 'main');
+      else if (cls === 'IfcStairFlight' || cls === 'IfcBuildingElementProxy') floor = 'basement';
+      else if (cls === 'IfcLightDecor') floor = 'main';
+      else {
+        const key = node || o;
+        let box = boxCache.get(key);
+        if (!box) { box = new THREE.Box3().setFromObject(key); boxCache.set(key, box); }
+        floor = box.max.y <= 0.1 ? 'basement' : (box.min.y >= 2.5 ? 'attic' : 'main');
+      }
+    }
+    g.items.push({ obj: o, kind, floor });
   });
   return { groups: g, hasGround };
 }
@@ -175,13 +220,23 @@ function onModelLoaded(gltf, realistic) {
   scene.add(root);
   groups = g;
   ground.visible = !hasGround;
-  applyLayerToggles();
+  applyVisibility();
   if (realistic) applyLightmap(root, './assets/lightmap_hybrid_slab.jpg');
   const q = new URLSearchParams(location.search);
+  const fl = q.get('floor');
   if (q.get('roof') === '0' && roofBtn.classList.contains('active')) roofBtn.click();
-  if (q.get('mode') === 'orbit') { setMode('orbit'); return; }
-  if (q.get('dollhouse') === '1') { setDollhouse(true); return; }
+  if (q.get('mode') === 'orbit') {
+    setMode('orbit');
+    if (fl && Object.hasOwn(MAX_RANK, fl)) setFloor(fl);
+    return;
+  }
+  if (q.get('dollhouse') === '1') {
+    setDollhouse(true);
+    if (fl && Object.hasOwn(MAX_RANK, fl)) setFloor(fl);
+    return;
+  }
   goTo(VIEWPOINTS.find((v) => v.name.toLowerCase().startsWith((q.get('vp') || '').toLowerCase())) || VIEWPOINTS[0]);
+  if (fl && Object.hasOwn(MAX_RANK, fl)) setFloor(fl);
 }
 
 const primaryUrl = wantMassing ? SLAB_MASSING : SLAB_REAL;
@@ -200,6 +255,10 @@ let yaw = 0, pitch = 0, eyeHeight = EYE_M;
 
 function goTo(vp) {
   setDollhouse(false);
+  if ((vp.at.y > 2.0 && (activeFloor === 'basement' || activeFloor === 'main')) ||
+      (vp.at.y >= -0.5 && activeFloor === 'basement')) {
+    setFloor('all');
+  }
   rig.position.copy(vp.at);
   yaw = THREE.MathUtils.degToRad(vp.yaw);
   pitch = THREE.MathUtils.degToRad(vp.pitch || 0);
@@ -256,9 +315,28 @@ function toggleBtn(id, fn) {
   b.onclick = () => { b.classList.toggle('active'); fn(b.classList.contains('active')); };
   return b;
 }
-const roofBtn = toggleBtn('btn-roof', (on) => setVisible(groups.roof, on));
-const ceilBtn = toggleBtn('btn-ceiling', (on) => setVisible(groups.ceiling, on));
-const furnBtn = toggleBtn('btn-furniture', (on) => setVisible(groups.furniture, on));
+function setFloor(f) {
+  activeFloor = f;
+  document.getElementById('btn-fl-all').classList.toggle('active', f === 'all');
+  document.getElementById('btn-fl-loft').classList.toggle('active', f === 'loft');
+  document.getElementById('btn-fl-main').classList.toggle('active', f === 'main');
+  document.getElementById('btn-fl-base').classList.toggle('active', f === 'basement');
+  applyVisibility();
+  if (mode === 'orbit') {
+    orbit.target.y = f === 'basement' ? -1.5 : f === 'main' ? 1.0 : f === 'loft' ? 2.8 : 0;
+    orbit.update();
+  }
+  const labels = { all: 'All floors', loft: 'Loft cutaway', main: 'Main floor cutaway', basement: 'Basement cutaway' };
+  status.textContent = `View: ${labels[f] || f}`;
+}
+document.getElementById('btn-fl-all').onclick = () => setFloor('all');
+document.getElementById('btn-fl-loft').onclick = () => setFloor('loft');
+document.getElementById('btn-fl-main').onclick = () => setFloor('main');
+document.getElementById('btn-fl-base').onclick = () => setFloor('basement');
+
+const roofBtn = toggleBtn('btn-roof', (on) => { if (on && activeFloor !== 'all') setFloor('all'); else applyVisibility(); });
+const ceilBtn = toggleBtn('btn-ceiling', (on) => { if (on && activeFloor !== 'all') setFloor('all'); else applyVisibility(); });
+const furnBtn = toggleBtn('btn-furniture', () => applyVisibility());
 toggleBtn('btn-ghost', (on) => {
   if (ghost) { ghost.visible = on; return; }
   if (!on) return;
@@ -312,18 +390,16 @@ function setDollhouse(on) {
     };
     roofBtn.classList.remove('active');
     ceilBtn.classList.remove('active');
-    setVisible(groups.roof, false);
-    setVisible(groups.ceiling, false);
+    applyVisibility();
     rig.position.copy(plan(5, -32, GRADE_M));
     yaw = 0; pitch = -0.35;
     applyLook();
     status.textContent = 'Dollhouse 1:14 — teleport anywhere to return to 1:1';
   } else if (layersBeforeDollhouse !== null) {
     roofBtn.classList.toggle('active', layersBeforeDollhouse.roof);
-    setVisible(groups.roof, layersBeforeDollhouse.roof);
     ceilBtn.classList.toggle('active', layersBeforeDollhouse.ceiling);
-    setVisible(groups.ceiling, layersBeforeDollhouse.ceiling);
     layersBeforeDollhouse = null;
+    applyVisibility();
   }
 }
 document.getElementById('btn-dollhouse').onclick = () => {
@@ -353,7 +429,11 @@ function updateArc(origin, dir) {
   const speed = TELEPORT_SPEED * (dollhouse ? 2.85 : 1.0), totalT = dollhouse ? 3.2 : 1.75;
   const v = dir.clone().normalize().multiplyScalar(speed);
   const pts = [origin.clone()];
-  const blockers = [...groups.walkable, ...groups.solid, ...groups.roof.filter((o) => o.visible)];
+  const blockers = [
+    ...groups.walkable.filter((o) => o.visible),
+    ...groups.solid.filter((o) => o.visible),
+    ...groups.roof.filter((o) => o.visible),
+  ];
   target = null;
   for (let i = 1; i < ARC_POINTS && !target; i++) {
     const t = (totalT * i) / (ARC_POINTS - 1);
