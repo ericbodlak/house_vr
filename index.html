@@ -8,11 +8,15 @@
     :root { --glass: rgba(14, 22, 30, 0.86); --accent: #4ea8de; --text: #f1f5f9; }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body { overflow: hidden; background: #a9c7e3; font-family: system-ui, "Segoe UI", Roboto, sans-serif; color: var(--text); }
-    #hud { position: fixed; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 8px; z-index: 10; max-width: 330px; }
+    #hud { position: fixed; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 10; max-width: 330px; max-height: calc(100vh - 58px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.22) transparent; }
     .card { background: var(--glass); border: 1px solid rgba(255,255,255,.15); border-radius: 12px; padding: 10px 12px; backdrop-filter: blur(8px); }
     h1 { font-size: 15px; letter-spacing: .02em; }
     .muted { font-size: 12px; opacity: .78; line-height: 1.45; margin-top: 4px; }
     .row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; margin-top: 6px; }
+    .swatch { display: inline-flex; gap: 2px; margin-right: 4px; vertical-align: middle; }
+    .swatch-dot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); display: inline-block; }
+    #scheme-desc { font-size: 11px; margin-top: 5px; }
     button { background: rgba(255,255,255,.08); color: var(--text); border: 1px solid rgba(255,255,255,.2); border-radius: 8px;
              padding: 6px 9px; font-size: 12px; cursor: pointer; }
     button.active { background: var(--accent); border-color: var(--accent); color: #0b1620; font-weight: 600; }
@@ -29,9 +33,9 @@
   <div id="hud">
     <div class="card">
       <h1>House Studio · 35806 Ground Slab</h1>
-      <div class="muted">Desktop: left-drag look · hold right mouse (or T) to aim the teleport arc, release to jump · WASD move · Shift run.<br/>
+      <div class="muted">Desktop: left-drag look · hold right mouse (or T) to aim the teleport arc, release to jump · WASD move · Shift run · C / [ ] materials.<br/>
         VR (either hand): stick forward aims the arc, release to jump · point up + stick forward 1.8 s to fly ·
-        trigger + stick walks · stick ← → turns · Right A roof · Right B viewpoint · Left Y ceilings · hold grip 1 s dollhouse.</div>
+        trigger + stick walks · stick ← → turns · Right A roof · Right B viewpoint · Left X materials · Left Y ceilings · hold grip 1 s dollhouse.</div>
     </div>
     <div class="card">
       <div class="muted">Mode</div>
@@ -48,6 +52,12 @@
         <button id="btn-roof" class="active">Roof</button><button id="btn-ceiling" class="active">Ceilings</button>
         <button id="btn-furniture" class="active">Furniture</button>
       </div>
+      <div class="row-between">
+        <div class="muted" style="margin-top:0">Materials</div>
+        <div class="row" style="margin-top:0"><button id="btn-scheme-prev" title="Previous scheme ([)">◀</button><button id="btn-scheme-next" title="Next scheme (C or ])">▶ (C)</button></div>
+      </div>
+      <div class="row" id="schemes"></div>
+      <div class="muted" id="scheme-desc"></div>
       <div class="muted">Viewpoints</div>
       <div class="row" id="viewpoints"></div>
     </div>

@@ -4,6 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
+import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js';
 
 // Plan coordinates (m, Z-up) map to three.js as (x, z, -y).
 const plan = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
@@ -84,6 +85,7 @@ const edgeMat = new THREE.LineBasicMaterial({ color: 0x1f2933, transparent: true
 const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
 const loader = new GLTFLoader().setDRACOLoader(draco);
 const wantMassing = new URLSearchParams(location.search).get('style') === 'massing';
+const schemes = createSchemeController(THREE);
 
 function elemInfo(o) {          // IFC/detail class + id + top-most semantic ancestor named "Class|Id|..."
   let info = { cls: '', id: '', node: null };
@@ -178,6 +180,8 @@ function applyLightmap(root, lightmapUrl) {
     neutralLm.colorSpace = THREE.SRGBColorSpace;
     neutralLm.channel = 0;
     neutralLm.needsUpdate = true;
+    const savedId = schemes.current().scheme.id;
+    if (savedId !== 'navy') schemes.apply('navy');
     root.traverse((o) => {
       if (!o.isMesh || o.material.transparent) return;
       const m = o.material;
@@ -211,6 +215,8 @@ function applyLightmap(root, lightmapUrl) {
         o.material = otherCache.get(key);
       }
     });
+    schemes.indexLiveMaterials(root);
+    schemes.apply(savedId);
     hemi.color.setHex(0xfff8ee);
     hemi.groundColor.setHex(0xc4b59d);
     hemi.intensity = 0.35;
@@ -229,8 +235,11 @@ function onModelLoaded(gltf, realistic) {
   groups = g;
   ground.visible = !hasGround;
   applyVisibility();
-  if (realistic) applyLightmap(root, './assets/lightmap_hybrid_slab.jpg');
+  schemes.captureOriginals(root);
+  schemes.indexLiveMaterials(root);
   const q = new URLSearchParams(location.search);
+  setScheme(q.get('scheme') || 'navy', false);
+  if (realistic) applyLightmap(root, './assets/lightmap_hybrid_slab.jpg');
   const fl = q.get('floor');
   if (q.get('roof') === '0' && roofBtn.classList.contains('active')) roofBtn.click();
   if (q.get('mode') === 'orbit') {
@@ -318,6 +327,28 @@ VIEWPOINTS.forEach((vp) => {
   b.onclick = () => { setMode('walk'); goTo(vp); };
   vpRow.appendChild(b);
 });
+
+const schemeRow = document.getElementById('schemes');
+const schemeDesc = document.getElementById('scheme-desc');
+const schemeBtns = new Map();
+MATERIAL_SCHEMES.forEach((s) => {
+  const b = document.createElement('button');
+  b.title = s.label;
+  const dots = s.swatches.slice(0, 2).map((c) => `<span class="swatch-dot" style="background:${c}"></span>`).join('');
+  b.innerHTML = `<span class="swatch">${dots}</span>${s.short}`;
+  b.onclick = () => setScheme(s.id);
+  schemeRow.appendChild(b);
+  schemeBtns.set(s.id, b);
+});
+function setScheme(idOrIndex, announce = true) {
+  const active = schemes.apply(idOrIndex);
+  schemeBtns.forEach((btn, id) => btn.classList.toggle('active', id === active.id));
+  if (schemeDesc) schemeDesc.textContent = active.summary;
+  if (announce) status.textContent = `Materials: ${active.label}`;
+}
+document.getElementById('btn-scheme-prev').onclick = () => setScheme(schemes.cycle(-1).id);
+document.getElementById('btn-scheme-next').onclick = () => setScheme(schemes.cycle(1).id);
+setScheme('navy', false);
 function toggleBtn(id, fn) {
   const b = document.getElementById(id);
   b.onclick = () => { b.classList.toggle('active'); fn(b.classList.contains('active')); };
@@ -481,6 +512,12 @@ function setNDC(e) { mouseNDC.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY 
 window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'KeyT' && mode === 'walk' && !aimingDesktop) { aimingDesktop = true; desktopAim(); }
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (e.code === 'KeyC') setScheme(schemes.cycle(e.shiftKey ? -1 : 1).id);
+    else if (e.code === 'BracketRight') setScheme(schemes.cycle(1).id);
+    else if (e.code === 'BracketLeft') setScheme(schemes.cycle(-1).id);
+    else if (/^Digit[1-5]$/.test(e.code)) setScheme(Number(e.code.slice(-1)) - 1);
+  }
 });
 window.addEventListener('keyup', (e) => {
   keys.delete(e.code);
@@ -540,12 +577,12 @@ const controllers = [0, 1].map((i) => {
   return c;
 });
 const vr = { wasAiming: false, flyLatched: false, flyHold: 0, turnCooldown: 0, gripHold: 0,
-  prevA: false, prevB: false, prevY: false, vpIndex: 0, src: null };
+  prevA: false, prevB: false, prevX: false, prevY: false, vpIndex: 0, src: null };
 const tmpQ = new THREE.Quaternion();
 
 function pollXR(dt) {
   let aiming = false, flying = false, pointingUp = false, grip = false;
-  let btnA = false, btnB = false, btnY = false;
+  let btnA = false, btnB = false, btnX = false, btnY = false;
   const aimO = new THREE.Vector3(), aimD = new THREE.Vector3();
   vr.turnCooldown = Math.max(0, vr.turnCooldown - dt);
   controllers.forEach((ctrl) => {
@@ -556,6 +593,7 @@ function pollXR(dt) {
     const trigger = !!gp.buttons[0]?.pressed;
     if (gp.buttons[1]?.pressed || ctrl.userData.squeezeHeld) { grip = true; vr.src = src; }
     if (src.handedness === 'left') {
+      if (gp.buttons[4]?.pressed) { btnX = true; vr.src = src; }
       if (gp.buttons[5]?.pressed) { btnY = true; vr.src = src; }
     } else {
       if (gp.buttons[4]?.pressed) { btnA = true; vr.src = src; }
@@ -602,8 +640,9 @@ function pollXR(dt) {
     rig.position.copy(VIEWPOINTS[vr.vpIndex].at);
     pulseHaptics(vr.src, 0.55, 60);
   }
+  if (btnX && !vr.prevX) { setScheme(schemes.cycle(1).id); pulseHaptics(vr.src, 0.55, 60); }
   if (btnY && !vr.prevY) { ceilBtn.click(); pulseHaptics(vr.src, 0.55, 60); }
-  vr.prevA = btnA; vr.prevB = btnB; vr.prevY = btnY;
+  vr.prevA = btnA; vr.prevB = btnB; vr.prevX = btnX; vr.prevY = btnY;
   if (flying || pointingUp) hideArc();
   else if (aiming) updateArc(aimO, aimD);
   else if (vr.wasAiming && !vr.flyLatched) { executeTeleport(); pulseHaptics(vr.src, 0.35, 45); }
