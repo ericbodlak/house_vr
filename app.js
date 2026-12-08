@@ -17,6 +17,8 @@ const VIEWPOINTS = [
   { name: 'Master', at: plan(5.3, -9.6, 0), yaw: 180 },
   { name: 'Playroom (basement)', at: plan(2.0, 2.4, -2.7686), yaw: -90 },
   { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
+  { name: 'Loft', at: plan(0.55, 2.45, 2.7686), yaw: -90, pitch: -16, eye: 1.0 },
+  { name: 'Skylight Closet', at: plan(2.90, -2.55, 0), yaw: 20, pitch: 58 },
   { name: 'Window Wells', at: plan(-1.2, -7.4, GRADE_M), yaw: -82, pitch: -32 },
   { name: 'Yard', at: plan(-9.0, 2.0, GRADE_M), yaw: -90 },
 ];
@@ -181,13 +183,14 @@ loader.load(primaryUrl, (g) => onModelLoaded(g, !wantMassing),
 // ---------- navigation helpers ----------
 const ray = new THREE.Raycaster();
 const DOWN = new THREE.Vector3(0, -1, 0);
-let yaw = 0, pitch = 0;
+let yaw = 0, pitch = 0, eyeHeight = EYE_M;
 
 function goTo(vp) {
   setDollhouse(false);
   rig.position.copy(vp.at);
   yaw = THREE.MathUtils.degToRad(vp.yaw);
   pitch = THREE.MathUtils.degToRad(vp.pitch || 0);
+  eyeHeight = vp.eye ?? EYE_M;
   applyLook();
   status.textContent = `Viewpoint: ${vp.name}`;
 }
@@ -195,7 +198,7 @@ function goTo(vp) {
 function applyLook() {
   rig.rotation.set(0, yaw, 0);
   if (!renderer.xr.isPresenting) {
-    camera.position.set(0, EYE_M, 0);
+    camera.position.set(0, eyeHeight, 0);
     camera.rotation.set(pitch, 0, 0);
   }
 }
@@ -360,7 +363,12 @@ function updateArc(origin, dir) {
 }
 
 function executeTeleport() {
-  if (target) { setDollhouse(false); rig.position.copy(target); }
+  if (target) {
+    setDollhouse(false);
+    rig.position.copy(target);
+    eyeHeight = rig.position.y > 2.0 ? 1.0 : EYE_M;
+    applyLook();
+  }
   hideArc();
   target = null;
 }
