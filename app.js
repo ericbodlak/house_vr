@@ -17,6 +17,7 @@ const VIEWPOINTS = [
   { name: 'Hallway Built-Ins', at: plan(9.35, 0.10, 0), yaw: 28 },
   { name: 'Master', at: plan(4.2, -9.526, 0), yaw: -90 },
   { name: 'Playroom (basement)', at: plan(2.0, 2.4, -2.7686), yaw: -90 },
+  { name: 'Playroom Hoop', at: plan(7.8, 2.46, -2.7686), yaw: 90, pitch: 8 },
   { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
   { name: 'Laundry', at: plan(3.35, -2.05, -2.7686), yaw: -142 },
   { name: 'Loft', at: plan(0.55, 2.45, 2.7686), yaw: -90, pitch: -16, eye: 1.0 },
