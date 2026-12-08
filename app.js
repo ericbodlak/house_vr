@@ -17,9 +17,10 @@ const VIEWPOINTS = [
   { name: 'TV Wall', at: plan(6.2, -3.44, 0), yaw: 90 },
   { name: 'Kitchen', at: plan(8.8, -1.8, 0), yaw: -65 },
   { name: 'Hallway Built-Ins', at: plan(9.35, 0.10, 0), yaw: 28 },
-  { name: 'Garage & Breezeway', at: plan(10.6, 18.2, GRADE_M), yaw: -158, pitch: -4 },
-  { name: 'Garage Interior', at: plan(15.1, 10.2, -0.0254), yaw: 180, pitch: 5 },
+  { name: 'Garage & Breezeway', at: plan(10.6, 17.8, GRADE_M), yaw: -158, pitch: -4 },
+  { name: 'Garage Interior', at: plan(15.1, 9.75, -0.0254), yaw: 180, pitch: 5 },
   { name: 'East Patio', at: plan(17.8, -6.2, GRADE_M), yaw: 92, pitch: -4 },
+  { name: 'Coat Closet', at: plan(3.05, -4.65, 0), yaw: 28, pitch: -8 },
   { name: 'Master', at: plan(4.2, -9.526, 0), yaw: -90 },
   { name: 'Playroom (basement)', at: plan(2.0, 2.4, -2.7686), yaw: -90 },
   { name: 'Playroom Hoop', at: plan(7.8, 2.46, -2.7686), yaw: 90, pitch: 8 },
@@ -79,7 +80,6 @@ scene.add(ground);
 
 let groups = { roof: [], ceiling: [], walkable: [ground], solid: [], furniture: [], items: [] };
 const COLLIDERS = new Set(['IfcFurniture', 'IfcSanitaryTerminal', 'IfcLightFixture', 'IfcRailing']);
-let ghost = null;
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x1f2933, transparent: true, opacity: 0.45 });
 const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
 const loader = new GLTFLoader().setDRACOLoader(draco);
@@ -345,17 +345,6 @@ document.getElementById('btn-fl-base').onclick = () => setFloor('basement');
 const roofBtn = toggleBtn('btn-roof', (on) => { if (on && activeFloor !== 'all') setFloor('all'); else applyVisibility(); });
 const ceilBtn = toggleBtn('btn-ceiling', (on) => { if (on && activeFloor !== 'all') setFloor('all'); else applyVisibility(); });
 const furnBtn = toggleBtn('btn-furniture', () => applyVisibility());
-toggleBtn('btn-ghost', (on) => {
-  if (ghost) { ghost.visible = on; return; }
-  if (!on) return;
-  status.textContent = 'Loading 2023 reference model…';
-  new GLTFLoader().load('./assets/reference_2023.glb', (g) => {
-    ghost = g.scene;
-    ghost.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.35; o.material.depthWrite = false; } });
-    scene.add(ghost);
-    status.textContent = '2023 reference shown as ghost';
-  }, undefined, () => { status.textContent = 'No reference_2023.glb published'; });
-});
 
 let mode = 'walk';
 const orbit = new OrbitControls(camera, renderer.domElement);
