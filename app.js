@@ -12,7 +12,9 @@ const EYE_M = 1.6;                // desktop eye height (VR uses the real head h
 const VIEWPOINTS = [
   { name: 'Porch', at: plan(-1.3, 2.4, 0), yaw: -90 },
   { name: 'Entry', at: plan(1.0, -3.5, 0), yaw: 180 },
+  { name: 'West Hallway', at: plan(0.45, -1.2, 0), yaw: 0, pitch: 8 },
   { name: 'Living', at: plan(4.6, -3.8, 0), yaw: -105 },
+  { name: 'TV Wall', at: plan(6.2, -3.44, 0), yaw: 90 },
   { name: 'Kitchen', at: plan(8.8, -1.8, 0), yaw: -65 },
   { name: 'Hallway Built-Ins', at: plan(9.35, 0.10, 0), yaw: 28 },
   { name: 'Master', at: plan(4.2, -9.526, 0), yaw: -90 },
@@ -20,7 +22,7 @@ const VIEWPOINTS = [
   { name: 'Playroom Hoop', at: plan(7.8, 2.46, -2.7686), yaw: 90, pitch: 8 },
   { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
   { name: 'Laundry', at: plan(3.35, -2.05, -2.7686), yaw: -142 },
-  { name: 'Loft', at: plan(0.55, 2.45, 2.7686), yaw: -90, pitch: -16, eye: 1.0 },
+  { name: 'Loft', at: plan(0.25, 2.30, 2.9086), yaw: -58, pitch: -12, eye: 0.85 },
   { name: 'Skylight Closet', at: plan(2.90, -2.55, 0), yaw: 20, pitch: 58 },
   { name: 'Window Wells', at: plan(-1.2, -7.4, GRADE_M), yaw: -82, pitch: -32 },
   { name: 'Yard', at: plan(-9.0, 2.0, GRADE_M), yaw: -90 },
