@@ -1,16 +1,5 @@
 [
   {
-    "id": "baseline",
-    "short": "A \u00b7 Baseline",
-    "label": "Baseline (2023 Home Designer)",
-    "summary": "Main +20\" \u00b7 9.3' walls all wings \u00b7 8'-11\" basement",
-    "glb_real": "./assets/house_real.glb",
-    "glb_massing": "./assets/house.glb",
-    "lightmap": "./assets/lightmap.jpg",
-    "grade_m": -0.508,
-    "basement_floor_m": -3.048
-  },
-  {
     "id": "hybrid_slab",
     "short": "B \u00b7 35806 Ground Slab",
     "label": "35806 Hybrid Ground Slab + Egress",
@@ -20,5 +9,16 @@
     "lightmap": "./assets/lightmap_hybrid_slab.jpg",
     "grade_m": -0.2032,
     "basement_floor_m": -2.7686
+  },
+  {
+    "id": "baseline",
+    "short": "A \u00b7 Baseline",
+    "label": "Baseline (2023 Home Designer)",
+    "summary": "Main +20\" \u00b7 9.3' walls all wings \u00b7 8'-11\" basement",
+    "glb_real": "./assets/house_real.glb",
+    "glb_massing": "./assets/house.glb",
+    "lightmap": "./assets/lightmap.jpg",
+    "grade_m": -0.508,
+    "basement_floor_m": -3.048
   }
 ]

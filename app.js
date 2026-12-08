@@ -7,27 +7,28 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 
 // Plan coordinates (m, Z-up) map to three.js as (x, z, -y).
 const plan = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
-let GRADE_M = -0.508;               // updated per active variant
+let GRADE_M = -0.2032;               // updated per active variant
 const EYE_M = 1.6;                // desktop eye height (VR uses the real head height)
 const VIEWPOINTS = [
   { name: 'Porch', at: plan(-1.3, 2.4, 0), yaw: -90 },
-  { name: 'Entry', at: plan(0.9, -3.6, 0), yaw: -90 },
-  { name: 'Living', at: plan(4.6, -2.0, 0), yaw: 0 },
+  { name: 'Entry', at: plan(1.0, -3.5, 0), yaw: 180 },
+  { name: 'Living', at: plan(4.6, -3.8, 0), yaw: -105 },
   { name: 'Kitchen', at: plan(11.4, 0.9, 0), yaw: 135 },
   { name: 'Master', at: plan(5.3, -9.6, 0), yaw: 180 },
-  { name: 'Playroom (basement)', at: plan(2.0, 2.4, -3.048), yaw: -90 },
+  { name: 'Playroom (basement)', at: plan(2.0, 2.4, -2.7686), yaw: -90 },
+  { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
   { name: 'Window Wells', at: plan(-1.2, -7.4, GRADE_M), yaw: -82, pitch: -32 },
   { name: 'Yard', at: plan(-9.0, 2.0, GRADE_M), yaw: -90 },
 ];
 const FALLBACK_VARIANTS = [
-  { id: 'baseline', short: 'A · Baseline', label: 'Baseline (2023 Home Designer)',
-    summary: 'Main +20" · 9.3\' walls all wings · 8\'-11" basement',
-    glb_real: './assets/house_real.glb', glb_massing: './assets/house.glb',
-    lightmap: './assets/lightmap.jpg', grade_m: -0.508, basement_floor_m: -3.048 },
   { id: 'hybrid_slab', short: 'B · 35806 Ground Slab', label: '35806 Hybrid Ground Slab + Egress',
     summary: 'Main +8" · 12" frost slab wings · 8\'-0" basement · egress ladders',
     glb_real: './assets/house_real_hybrid_slab.glb', glb_massing: './assets/house_hybrid_slab.glb',
     lightmap: './assets/lightmap_hybrid_slab.jpg', grade_m: -0.2032, basement_floor_m: -2.7686 },
+  { id: 'baseline', short: 'A · Baseline', label: 'Baseline (2023 Home Designer)',
+    summary: 'Main +20" · 9.3\' walls all wings · 8\'-11" basement',
+    glb_real: './assets/house_real.glb', glb_massing: './assets/house.glb',
+    lightmap: './assets/lightmap.jpg', grade_m: -0.508, basement_floor_m: -3.048 },
 ];
 
 const status = document.getElementById('status');
@@ -93,10 +94,10 @@ function clsOf(o) {             // IFC class from the nearest ancestor named "Cl
 }
 
 function syncVariantUI(meta) {
-  GRADE_M = meta.grade_m ?? -0.508;
+  GRADE_M = meta.grade_m ?? -0.2032;
   ground.position.y = GRADE_M;
-  const playroom = VIEWPOINTS.find((v) => v.name.startsWith('Playroom'));
-  if (playroom) playroom.at.y = meta.basement_floor_m ?? -3.048;
+  const bf = meta.basement_floor_m ?? -2.7686;
+  VIEWPOINTS.filter((v) => v.name.startsWith('Playroom') || v.name.startsWith('Basement')).forEach((v) => { v.at.y = bf; });
   VIEWPOINTS.filter((v) => v.name === 'Yard' || v.name === 'Window Wells').forEach((v) => { v.at.y = GRADE_M; });
   document.getElementById('variant-name').textContent = meta.short || meta.id;
   document.getElementById('variant-summary').textContent = meta.summary || '';
