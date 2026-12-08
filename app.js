@@ -17,13 +17,16 @@ const VIEWPOINTS = [
   { name: 'TV Wall', at: plan(6.2, -3.44, 0), yaw: 90 },
   { name: 'Kitchen', at: plan(8.8, -1.8, 0), yaw: -65 },
   { name: 'Hallway Built-Ins', at: plan(9.35, 0.10, 0), yaw: 28 },
+  { name: 'Garage & Breezeway', at: plan(10.6, 18.2, GRADE_M), yaw: -158, pitch: -4 },
+  { name: 'Garage Interior', at: plan(15.1, 10.2, -0.0254), yaw: 180, pitch: 5 },
+  { name: 'East Patio', at: plan(17.8, -6.2, GRADE_M), yaw: 92, pitch: -4 },
   { name: 'Master', at: plan(4.2, -9.526, 0), yaw: -90 },
   { name: 'Playroom (basement)', at: plan(2.0, 2.4, -2.7686), yaw: -90 },
   { name: 'Playroom Hoop', at: plan(7.8, 2.46, -2.7686), yaw: 90, pitch: 8 },
   { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
   { name: 'Laundry', at: plan(3.35, -2.05, -2.7686), yaw: -142 },
   { name: 'Loft', at: plan(0.25, 2.30, 2.9086), yaw: -58, pitch: -12, eye: 0.85 },
-  { name: 'Skylight Closet', at: plan(2.90, -2.55, 0), yaw: 20, pitch: 58 },
+  { name: 'Skylight Closet', at: plan(3.20, -3.15, 0), yaw: 22, pitch: -14 },
   { name: 'Window Wells', at: plan(-1.2, -7.4, GRADE_M), yaw: -82, pitch: -32 },
   { name: 'Yard', at: plan(-9.0, 2.0, GRADE_M), yaw: -90 },
 ];
@@ -144,7 +147,7 @@ function buildGroups(root, realistic) {
     } else {
       const isFurn = /^Ifc(Furniture|Sanitary|Light)/.test(cls) && (cls.endsWith('Decor') || !realistic);
       if (isFurn) { kind = 'furniture'; g.furniture.push(o); }
-      if (cls === 'IfcSlab') floor = id === 'F-base2' ? 'basement' : (id === 'F-loft' ? 'attic' : 'main');
+      if (cls === 'IfcSlab') floor = id === 'F-base2' ? 'basement' : ((id === 'F-loft' || id === 'F-garage-loft') ? 'attic' : 'main');
       else if (cls === 'IfcStairFlight' || cls === 'IfcBuildingElementProxy') floor = 'basement';
       else if (cls === 'IfcLightDecor') floor = 'main';
       else {
