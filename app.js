@@ -121,6 +121,10 @@ function applyLightmap(root, lightmapUrl) {
     lm.flipY = false;
     const bakedCache = new Map();
     const otherCache = new Map();
+    const neutralLm = new THREE.DataTexture(new Uint8Array([255, 250, 244, 255]), 1, 1);
+    neutralLm.colorSpace = THREE.SRGBColorSpace;
+    neutralLm.channel = 0;
+    neutralLm.needsUpdate = true;
     root.traverse((o) => {
       if (!o.isMesh || o.material.transparent) return;
       const m = o.material;
@@ -136,13 +140,22 @@ function applyLightmap(root, lightmapUrl) {
         }
         o.material = bakedCache.get(m);
       } else {
-        if (!otherCache.has(m)) {
+        const key = (cls === 'Ground' ? 'G:' : 'I:') + m.uuid;
+        if (!otherCache.has(key)) {
           const mat = m.clone();
-          mat.envMapIntensity = cls === 'Ground' ? 0.55 : 0.25;
+          if (cls === 'Ground') {
+            mat.envMapIntensity = 0.55;
+          } else {
+            mat.envMapIntensity = mat.metalness > 0.3 ? 0.55 : 0.04;
+            if (o.geometry.attributes.uv) {
+              mat.lightMap = neutralLm;
+              mat.lightMapIntensity = 1.45;
+            }
+          }
           mat.needsUpdate = true;
-          otherCache.set(m, mat);
+          otherCache.set(key, mat);
         }
-        o.material = otherCache.get(m);
+        o.material = otherCache.get(key);
       }
     });
     hemi.color.setHex(0xfff8ee);
