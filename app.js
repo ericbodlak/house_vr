@@ -13,7 +13,7 @@ const VIEWPOINTS = [
   { name: 'Porch', at: plan(-1.3, 2.4, 0), yaw: -90 },
   { name: 'Entry', at: plan(1.0, -3.5, 0), yaw: 180 },
   { name: 'Living', at: plan(4.6, -3.8, 0), yaw: -105 },
-  { name: 'Kitchen', at: plan(11.4, 0.9, 0), yaw: 135 },
+  { name: 'Kitchen', at: plan(8.8, -1.8, 0), yaw: -65 },
   { name: 'Master', at: plan(5.3, -9.6, 0), yaw: 180 },
   { name: 'Playroom (basement)', at: plan(2.0, 2.4, -2.7686), yaw: -90 },
   { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
