@@ -7,7 +7,7 @@ import { VRButton } from 'three/addons/webxr/VRButton.js';
 
 // Plan coordinates (m, Z-up) map to three.js as (x, z, -y).
 const plan = (x, y, z = 0) => new THREE.Vector3(x, z, -y);
-let GRADE_M = -0.2032;               // updated per active variant
+const GRADE_M = -0.2032;
 const EYE_M = 1.6;                // desktop eye height (VR uses the real head height)
 const VIEWPOINTS = [
   { name: 'Porch', at: plan(-1.3, 2.4, 0), yaw: -90 },
@@ -19,16 +19,6 @@ const VIEWPOINTS = [
   { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
   { name: 'Window Wells', at: plan(-1.2, -7.4, GRADE_M), yaw: -82, pitch: -32 },
   { name: 'Yard', at: plan(-9.0, 2.0, GRADE_M), yaw: -90 },
-];
-const FALLBACK_VARIANTS = [
-  { id: 'hybrid_slab', short: 'B · 35806 Ground Slab', label: '35806 Hybrid Ground Slab + Egress',
-    summary: 'Main +8" · 12" frost slab wings · 8\'-0" basement · egress ladders',
-    glb_real: './assets/house_real_hybrid_slab.glb', glb_massing: './assets/house_hybrid_slab.glb',
-    lightmap: './assets/lightmap_hybrid_slab.jpg', grade_m: -0.2032, basement_floor_m: -2.7686 },
-  { id: 'baseline', short: 'A · Baseline', label: 'Baseline (2023 Home Designer)',
-    summary: 'Main +20" · 9.3\' walls all wings · 8\'-11" basement',
-    glb_real: './assets/house_real.glb', glb_massing: './assets/house.glb',
-    lightmap: './assets/lightmap.jpg', grade_m: -0.508, basement_floor_m: -3.048 },
 ];
 
 const status = document.getElementById('status');
@@ -79,9 +69,6 @@ scene.add(ground);
 
 let groups = { roof: [], ceiling: [], walkable: [ground], solid: [], furniture: [] };
 const COLLIDERS = new Set(['IfcFurniture', 'IfcSanitaryTerminal', 'IfcLightFixture', 'IfcRailing']);
-const variantCache = {};
-let variantList = FALLBACK_VARIANTS;
-let activeVariantId = null;
 let ghost = null;
 const edgeMat = new THREE.LineBasicMaterial({ color: 0x1f2933, transparent: true, opacity: 0.45 });
 const draco = new DRACOLoader().setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
@@ -93,43 +80,10 @@ function clsOf(o) {             // IFC class from the nearest ancestor named "Cl
   return '';
 }
 
-function syncVariantUI(meta) {
-  GRADE_M = meta.grade_m ?? -0.2032;
-  ground.position.y = GRADE_M;
-  const bf = meta.basement_floor_m ?? -2.7686;
-  VIEWPOINTS.filter((v) => v.name.startsWith('Playroom') || v.name.startsWith('Basement')).forEach((v) => { v.at.y = bf; });
-  VIEWPOINTS.filter((v) => v.name === 'Yard' || v.name === 'Window Wells').forEach((v) => { v.at.y = GRADE_M; });
-  document.getElementById('variant-name').textContent = meta.short || meta.id;
-  document.getElementById('variant-summary').textContent = meta.summary || '';
-  document.querySelectorAll('#variants-row button').forEach((b) => {
-    b.classList.toggle('active', b.dataset.variant === meta.id);
-  });
-}
-
 function applyLayerToggles() {
   setVisible(groups.roof, roofBtn.classList.contains('active'));
   setVisible(groups.ceiling, ceilBtn.classList.contains('active'));
   setVisible(groups.furniture, furnBtn.classList.contains('active'));
-}
-
-function activateEntry(entry, initialLoad) {
-  Object.values(variantCache).forEach((e) => { if (e.root) e.root.visible = false; });
-  entry.root.visible = true;
-  groups = entry.groups;
-  ground.visible = !entry.hasGround;
-  syncVariantUI(entry.meta);
-  applyLayerToggles();
-  if (initialLoad) {
-    const q = new URLSearchParams(location.search);
-    if (q.get('roof') === '0' && roofBtn.classList.contains('active')) roofBtn.click();
-    if (q.get('mode') === 'orbit') { setMode('orbit'); return; }
-    if (q.get('dollhouse') === '1') { setDollhouse(true); return; }
-    goTo(VIEWPOINTS.find((v) => v.name.toLowerCase().startsWith((q.get('vp') || '').toLowerCase())) || VIEWPOINTS[0]);
-  } else if (mode === 'walk' && !dollhouse) {
-    const fy = floorBelow(rig.position, 1.5);
-    if (fy !== null) rig.position.y = fy;
-    status.textContent = `Variant: ${entry.meta.label}`;
-  }
 }
 
 function buildGroups(root, realistic) {
@@ -194,52 +148,35 @@ function applyLightmap(root, lightmapUrl) {
     hemi.intensity = 0.35;
     ambient.intensity = 0.05;
     sun.intensity = 2.2;
-    if (variantCache[activeVariantId]?.root === root) {
-      status.textContent = `${variantCache[activeVariantId].meta.short} · baked lighting · 1:1 scale`;
-    }
+    if (!dollhouse) status.textContent = '35806 Ground Slab · baked lighting · 1:1 scale';
   }, undefined, () => {});                          // no atlas published: keep real-time lighting
 }
 
-function switchVariant(id, initialLoad = false) {
-  const meta = variantList.find((v) => v.id === id) || variantList[0];
-  if (!meta) return;
-  activeVariantId = meta.id;
-  if (variantCache[meta.id]?.root) { activateEntry(variantCache[meta.id], initialLoad); return; }
-  if (variantCache[meta.id]?.loading) return;
-  variantCache[meta.id] = { meta, loading: true };
-  syncVariantUI(meta);
-  const url = wantMassing ? meta.glb_massing : meta.glb_real;
-  const finish = (gltf, realistic) => {
-    const root = gltf.scene;
-    const { groups: g, hasGround } = buildGroups(root, realistic);
-    scene.add(root);
-    variantCache[meta.id] = { meta, root, groups: g, hasGround, realistic };
-    if (realistic && meta.lightmap) applyLightmap(root, meta.lightmap);
-    if (activeVariantId === meta.id) activateEntry(variantCache[meta.id], initialLoad);
-    else root.visible = false;
-  };
-  loader.load(url, (g) => finish(g, !wantMassing),
-    (e) => { if (e.total && activeVariantId === meta.id) status.textContent = `Loading ${meta.short}… ${Math.round(100 * e.loaded / e.total)}%`; },
-    (err) => { console.error('Variant load error:', url, err); if (!wantMassing && meta.glb_massing) loader.load(meta.glb_massing, (g) => finish(g, false), undefined, fail); else fail(err || new Error(`Failed to load ${url}`)); });
+const SLAB_REAL = './assets/house_real_hybrid_slab.glb';
+const SLAB_MASSING = './assets/house_hybrid_slab.glb';
+function onModelLoaded(gltf, realistic) {
+  const root = gltf.scene;
+  const { groups: g, hasGround } = buildGroups(root, realistic);
+  scene.add(root);
+  groups = g;
+  ground.visible = !hasGround;
+  applyLayerToggles();
+  if (realistic) applyLightmap(root, './assets/lightmap_hybrid_slab.jpg');
+  const q = new URLSearchParams(location.search);
+  if (q.get('roof') === '0' && roofBtn.classList.contains('active')) roofBtn.click();
+  if (q.get('mode') === 'orbit') { setMode('orbit'); return; }
+  if (q.get('dollhouse') === '1') { setDollhouse(true); return; }
+  goTo(VIEWPOINTS.find((v) => v.name.toLowerCase().startsWith((q.get('vp') || '').toLowerCase())) || VIEWPOINTS[0]);
 }
 
-function initVariants(list) {
-  variantList = Array.isArray(list) && list.length ? list : FALLBACK_VARIANTS;
-  const row = document.getElementById('variants-row');
-  row.innerHTML = '';
-  variantList.forEach((v) => {
-    const b = document.createElement('button');
-    b.textContent = v.short || v.id;
-    b.dataset.variant = v.id;
-    b.onclick = () => switchVariant(v.id, false);
-    row.appendChild(b);
+const primaryUrl = wantMassing ? SLAB_MASSING : SLAB_REAL;
+loader.load(primaryUrl, (g) => onModelLoaded(g, !wantMassing),
+  (e) => { if (e.total) status.textContent = `Loading 35806 Ground Slab… ${Math.round(100 * e.loaded / e.total)}%`; },
+  (err) => {
+    console.error('Model load error:', primaryUrl, err);
+    if (!wantMassing) loader.load(SLAB_MASSING, (g) => onModelLoaded(g, false), undefined, fail);
+    else fail(err || new Error(`Failed to load ${primaryUrl}`));
   });
-  const req = new URLSearchParams(location.search).get('variant') || variantList[0].id;
-  switchVariant(req, true);
-}
-
-fetch('./assets/variants.json').then((r) => (r.ok ? r.json() : FALLBACK_VARIANTS))
-  .then(initVariants).catch(() => initVariants(FALLBACK_VARIANTS));
 
 // ---------- navigation helpers ----------
 const ray = new THREE.Raycaster();
@@ -345,6 +282,7 @@ const TELEPORT_SPEED = 9.5, GRAVITY = 9.8, ARC_POINTS = 40;
 const FLY_LAUNCH_DELAY_SEC = 1.8, FLY_PITCH_THRESHOLD_DEG = 55.0, FLY_SPEED = 6.2;
 const WALK_SPEED = 3.0, DOLLHOUSE_SCALE = 14.0;
 let dollhouse = false;
+let layersBeforeDollhouse = null;
 
 function setDollhouse(on) {
   if (on === dollhouse) return;
@@ -352,10 +290,24 @@ function setDollhouse(on) {
   document.getElementById('btn-dollhouse')?.classList.toggle('active', on);
   rig.scale.setScalar(on ? DOLLHOUSE_SCALE : 1);
   if (on) {                                   // giant standing south of the house, facing north
+    layersBeforeDollhouse = {
+      roof: roofBtn.classList.contains('active'),
+      ceiling: ceilBtn.classList.contains('active'),
+    };
+    roofBtn.classList.remove('active');
+    ceilBtn.classList.remove('active');
+    setVisible(groups.roof, false);
+    setVisible(groups.ceiling, false);
     rig.position.copy(plan(5, -32, GRADE_M));
     yaw = 0; pitch = -0.35;
     applyLook();
     status.textContent = 'Dollhouse 1:14 — teleport anywhere to return to 1:1';
+  } else if (layersBeforeDollhouse !== null) {
+    roofBtn.classList.toggle('active', layersBeforeDollhouse.roof);
+    setVisible(groups.roof, layersBeforeDollhouse.roof);
+    ceilBtn.classList.toggle('active', layersBeforeDollhouse.ceiling);
+    setVisible(groups.ceiling, layersBeforeDollhouse.ceiling);
+    layersBeforeDollhouse = null;
   }
 }
 document.getElementById('btn-dollhouse').onclick = () => {
@@ -490,12 +442,12 @@ const controllers = [0, 1].map((i) => {
   return c;
 });
 const vr = { wasAiming: false, flyLatched: false, flyHold: 0, turnCooldown: 0, gripHold: 0,
-  prevA: false, prevB: false, prevX: false, prevY: false, vpIndex: 0, src: null };
+  prevA: false, prevB: false, prevY: false, vpIndex: 0, src: null };
 const tmpQ = new THREE.Quaternion();
 
 function pollXR(dt) {
   let aiming = false, flying = false, pointingUp = false, grip = false;
-  let btnA = false, btnB = false, btnX = false, btnY = false;
+  let btnA = false, btnB = false, btnY = false;
   const aimO = new THREE.Vector3(), aimD = new THREE.Vector3();
   vr.turnCooldown = Math.max(0, vr.turnCooldown - dt);
   controllers.forEach((ctrl) => {
@@ -506,7 +458,6 @@ function pollXR(dt) {
     const trigger = !!gp.buttons[0]?.pressed;
     if (gp.buttons[1]?.pressed || ctrl.userData.squeezeHeld) { grip = true; vr.src = src; }
     if (src.handedness === 'left') {
-      if (gp.buttons[4]?.pressed) { btnX = true; vr.src = src; }
       if (gp.buttons[5]?.pressed) { btnY = true; vr.src = src; }
     } else {
       if (gp.buttons[4]?.pressed) { btnA = true; vr.src = src; }
@@ -553,14 +504,8 @@ function pollXR(dt) {
     rig.position.copy(VIEWPOINTS[vr.vpIndex].at);
     pulseHaptics(vr.src, 0.55, 60);
   }
-  if (btnX && !vr.prevX && variantList.length > 1) {
-    const idx = variantList.findIndex((v) => v.id === activeVariantId);
-    const next = variantList[(idx + 1) % variantList.length];
-    switchVariant(next.id, false);
-    pulseHaptics(vr.src, 0.7, 90);
-  }
   if (btnY && !vr.prevY) { ceilBtn.click(); pulseHaptics(vr.src, 0.55, 60); }
-  vr.prevA = btnA; vr.prevB = btnB; vr.prevX = btnX; vr.prevY = btnY;
+  vr.prevA = btnA; vr.prevB = btnB; vr.prevY = btnY;
   if (flying || pointingUp) hideArc();
   else if (aiming) updateArc(aimO, aimD);
   else if (vr.wasAiming && !vr.flyLatched) { executeTeleport(); pulseHaptics(vr.src, 0.35, 45); }
