@@ -1,12 +1,37 @@
 [
   {
     "id": "hybrid_slab",
-    "short": "B \u00b7 35806 Ground Slab",
-    "label": "35806 Hybrid Ground Slab + Egress",
-    "summary": "Main +8\" \u00b7 12\" frost slab wings \u00b7 8'-0\" basement \u00b7 egress ladders",
+    "short": "Full 2-Door Garage",
+    "label": "35806 Full 2-Door Garage (Finished Basement)",
+    "summary": "Finished 8'-0\" basement \u00b7 24'\u00d724' drive-through 2-door garage + loft \u00b7 breezeway",
+    "vr_selectable": true,
     "glb_real": "./assets/house_real_hybrid_slab.glb",
     "glb_massing": "./assets/house_hybrid_slab.glb",
     "lightmap": "./assets/lightmap_hybrid_slab.jpg",
+    "grade_m": -0.2032,
+    "basement_floor_m": -2.7686
+  },
+  {
+    "id": "garage_ready_carport",
+    "short": "Garage-Ready Carport",
+    "label": "35806 Garage-Ready Carport (Finished Basement)",
+    "summary": "Finished 8'-0\" basement \u00b7 open 24'\u00d724' post-and-LVL carport + attic deck \u00b7 zero-demo door-ready",
+    "vr_selectable": true,
+    "glb_real": "./assets/house_real_garage_ready_carport.glb",
+    "glb_massing": "./assets/house_garage_ready_carport.glb",
+    "lightmap": "./assets/lightmap_garage_ready_carport.jpg",
+    "grade_m": -0.2032,
+    "basement_floor_m": -2.7686
+  },
+  {
+    "id": "house_only",
+    "short": "House Only",
+    "label": "35806 House Only (Finished Basement)",
+    "summary": "Finished 8'-0\" basement \u00b7 main + loft + East D2 patio (no garage or breezeway)",
+    "vr_selectable": true,
+    "glb_real": "./assets/house_real_house_only.glb",
+    "glb_massing": "./assets/house_house_only.glb",
+    "lightmap": "./assets/lightmap_house_only.jpg",
     "grade_m": -0.2032,
     "basement_floor_m": -2.7686
   },
@@ -15,6 +40,7 @@
     "short": "A \u00b7 Baseline",
     "label": "Baseline (2023 Home Designer)",
     "summary": "Main +20\" \u00b7 9.3' walls all wings \u00b7 8'-11\" basement",
+    "vr_selectable": false,
     "glb_real": "./assets/house_real.glb",
     "glb_massing": "./assets/house.glb",
     "lightmap": "./assets/lightmap.jpg",
