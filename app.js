@@ -4,7 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=b0ba9cc1c3';
+import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=1e0f589c42';
 
 const ASSET_V = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (url) => (ASSET_V ? `${url}?v=${ASSET_V}` : url);
