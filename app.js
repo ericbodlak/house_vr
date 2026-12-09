@@ -4,7 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=b5c5b55c8d';
+import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=81ae82c8be';
 
 const ASSET_V = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (url) => (ASSET_V ? `${url}?v=${ASSET_V}` : url);
@@ -534,12 +534,48 @@ let target = null;
 
 function hideArc() { arcLine.visible = false; marker.visible = false; }
 
+function findElevatedTarget(origin, nDir, blockers) {
+  const walkables = groups.walkable.filter((o) => o.visible);
+  const solids = [...new Set([...groups.solid.filter((o) => o.visible), ...groups.roof.filter((o) => o.visible)])];
+  ray.set(origin, nDir);
+  ray.far = 18;
+  const straightHit = ray.intersectObjects(blockers, false)[0];
+  const horiz = new THREE.Vector3(nDir.x, 0, nDir.z);
+  const hasHoriz = horiz.lengthSq() > 1e-4;
+  if (hasHoriz) horiz.normalize();
+
+  const probes = [];
+  if (straightHit && straightHit.point.y > origin.y + 0.25) {
+    probes.push(straightHit.point.clone());
+    if (hasHoriz) {
+      probes.push(straightHit.point.clone().addScaledVector(horiz, 0.45));
+      probes.push(straightHit.point.clone().addScaledVector(horiz, 0.85));
+    }
+  }
+  const maxD = straightHit ? Math.min(14, straightHit.distance + 0.2) : 14;
+  for (let d = 1.6; d <= maxD; d += 0.9) {
+    const pt = origin.clone().addScaledVector(nDir, d);
+    if (pt.y > origin.y + 0.35) probes.push(pt);
+  }
+
+  for (const p of probes) {
+    ray.set(new THREE.Vector3(p.x, p.y + 1.4, p.z), DOWN);
+    ray.far = 3.4;
+    const wh = ray.intersectObjects(walkables, false).find((h) => upFacing(h, 0.55) && h.point.y > origin.y + 0.35 && h.point.y <= p.y + 0.95);
+    if (!wh) continue;
+    ray.set(new THREE.Vector3(wh.point.x, wh.point.y + 0.10, wh.point.z), new THREE.Vector3(0, 1, 0));
+    ray.far = 0.65;
+    if (!ray.intersectObjects(solids, false).length) return wh.point.clone();
+  }
+  return null;
+}
+
 function updateArc(origin, dir) {
   const nDir = dir.clone().normalize();
   const upBoost = nDir.y > 0.15 ? 1.0 + nDir.y * 0.48 : 1.0;
   const speed = TELEPORT_SPEED * upBoost * (dollhouse ? 2.85 : 1.0);
   const totalT = dollhouse ? 3.2 : (nDir.y > 0.15 ? 2.9 : 1.85);
-  const v = nDir.multiplyScalar(speed);
+  const v = nDir.clone().multiplyScalar(speed);
   const pts = [origin.clone()];
   const blockers = [...new Set([
     ...groups.walkable.filter((o) => o.visible),
@@ -560,6 +596,20 @@ function updateArc(origin, dir) {
       break;
     }
     pts.push(p);
+  }
+  if (!dollhouse && nDir.y > 0.12 && (!target || target.y <= origin.y + 0.35)) {
+    const elev = findElevatedTarget(origin, nDir, blockers);
+    if (elev) {
+      target = elev;
+      pts.length = 0;
+      const apexY = Math.max(origin.y, elev.y) + 0.95;
+      for (let i = 0; i < 24; i++) {
+        const u = i / 23;
+        const p = origin.clone().lerp(elev, u);
+        p.y = THREE.MathUtils.lerp(origin.y, elev.y, u) + 4 * (apexY - 0.5 * (origin.y + elev.y)) * u * (1 - u);
+        pts.push(p);
+      }
+    }
   }
   arcGeom.setFromPoints(pts);
   arcLine.visible = true;
