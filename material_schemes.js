@@ -1,4 +1,4 @@
-import { getProceduralMaps } from './procedural_maps.js?v=1e0f589c42';
+import { getProceduralMaps } from './procedural_maps.js?v=b5c5b55c8d';
 
 export const MATERIAL_SCHEMES = [
   {

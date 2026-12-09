@@ -4,7 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=1e0f589c42';
+import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=b5c5b55c8d';
 
 const ASSET_V = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (url) => (ASSET_V ? `${url}?v=${ASSET_V}` : url);
@@ -30,7 +30,7 @@ const VIEWPOINTS = [
   { name: 'Playroom Hoop', at: plan(7.8, 2.46, -2.7686), yaw: 90, pitch: 8 },
   { name: 'Basement Bed', at: plan(8.5, -3.5, -2.7686), yaw: 180 },
   { name: 'Laundry', at: plan(3.35, -2.05, -2.7686), yaw: -142 },
-  { name: 'Loft', at: plan(0.25, 2.30, 2.9086), yaw: -58, pitch: -12, eye: 0.85 },
+  { name: 'Loft', at: plan(0.25, 2.30, 2.5784), yaw: -58, pitch: -12, eye: 1.05 },
   { name: 'Skylight Closet', at: plan(3.20, -3.15, 0), yaw: 22, pitch: -14 },
   { name: 'Window Wells', at: plan(-1.2, -7.4, GRADE_M), yaw: -82, pitch: -32 },
   { name: 'Yard', at: plan(-9.0, 2.0, GRADE_M), yaw: -90 },
@@ -132,7 +132,7 @@ function buildGroups(root, realistic) {
     if (!realistic) o.add(new THREE.LineSegments(new THREE.EdgesGeometry(o.geometry, 25), edgeMat));
     if (realistic && COLLIDERS.has(cls)) o.visible = false;     // invisible stand-ins keep collisions honest
     if (cls === 'Ground') { g.walkable.push(o); hasGround = true; }
-    if (cls === 'IfcSlab' || cls === 'IfcStairFlight') g.walkable.push(o);
+    if (cls === 'IfcSlab' || cls === 'IfcStairFlight' || cls === 'IfcRoof' || cls.startsWith('Detail-ladder-')) g.walkable.push(o);
     if (cls === 'IfcWall' || cls === 'IfcWindow' || cls === 'IfcRailing' || cls === 'IfcColumn' || cls === 'IfcBeam') g.solid.push(o);
     if (cls === 'IfcFurniture' || cls === 'IfcSanitaryTerminal' || cls === 'IfcBuildingElementProxy') g.solid.push(o);
 
@@ -143,11 +143,11 @@ function buildGroups(root, realistic) {
       kind = 'roof'; floor = 'attic'; g.roof.push(o);
     } else if (cls === 'IfcCovering') {
       kind = 'ceiling'; floor = 'main'; g.ceiling.push(o);
-    } else if (cls === 'Detail-basement') {
+    } else if (cls === 'Detail-basement' || cls === 'Detail-ladder-basement') {
       floor = 'basement';
-    } else if (cls === 'Detail-main') {
+    } else if (cls === 'Detail-main' || cls === 'Detail-ladder-main') {
       floor = 'main';
-    } else if (cls === 'Detail-attic') {
+    } else if (cls === 'Detail-attic' || cls === 'Detail-ladder-attic') {
       floor = 'attic';
     } else {
       const isFurn = /^Ifc(Furniture|Sanitary|Light)/.test(cls) && (cls.endsWith('Decor') || !realistic);
@@ -481,8 +481,8 @@ loadVariant(initialVariant, true);
 
 
 // ---------- Wild VR-style navigation (shared tuning) ----------
-const TELEPORT_SPEED = 9.5, GRAVITY = 9.8, ARC_POINTS = 40;
-const FLY_LAUNCH_DELAY_SEC = 1.8, FLY_PITCH_THRESHOLD_DEG = 55.0, FLY_SPEED = 6.2;
+const TELEPORT_SPEED = 11.5, GRAVITY = 9.8, ARC_POINTS = 60;
+const FLY_LAUNCH_DELAY_SEC = 3.5, FLY_PITCH_THRESHOLD_DEG = 68.0, FLY_SPEED = 6.2;
 const WALK_SPEED = 3.0, DOLLHOUSE_SCALE = 14.0;
 let dollhouse = false;
 let layersBeforeDollhouse = null;
@@ -535,14 +535,17 @@ let target = null;
 function hideArc() { arcLine.visible = false; marker.visible = false; }
 
 function updateArc(origin, dir) {
-  const speed = TELEPORT_SPEED * (dollhouse ? 2.85 : 1.0), totalT = dollhouse ? 3.2 : 1.75;
-  const v = dir.clone().normalize().multiplyScalar(speed);
+  const nDir = dir.clone().normalize();
+  const upBoost = nDir.y > 0.15 ? 1.0 + nDir.y * 0.48 : 1.0;
+  const speed = TELEPORT_SPEED * upBoost * (dollhouse ? 2.85 : 1.0);
+  const totalT = dollhouse ? 3.2 : (nDir.y > 0.15 ? 2.9 : 1.85);
+  const v = nDir.multiplyScalar(speed);
   const pts = [origin.clone()];
-  const blockers = [
+  const blockers = [...new Set([
     ...groups.walkable.filter((o) => o.visible),
     ...groups.solid.filter((o) => o.visible),
     ...groups.roof.filter((o) => o.visible),
-  ];
+  ])];
   target = null;
   for (let i = 1; i < ARC_POINTS && !target; i++) {
     const t = (totalT * i) / (ARC_POINTS - 1);
@@ -552,7 +555,7 @@ function updateArc(origin, dir) {
     ray.set(prev, seg.clone().normalize()); ray.far = seg.length();
     const hit = ray.intersectObjects(blockers, false)[0];
     if (hit) {
-      if (groups.walkable.includes(hit.object) && upFacing(hit, 0.65)) target = hit.point.clone();
+      if (groups.walkable.includes(hit.object) && upFacing(hit, 0.55)) target = hit.point.clone();
       pts.push(hit.point);
       break;
     }
@@ -568,7 +571,9 @@ function executeTeleport() {
   if (target) {
     setDollhouse(false);
     rig.position.copy(target);
-    eyeHeight = rig.position.y > 2.0 ? 1.0 : EYE_M;
+    const p = rig.position;
+    const inLoft = p.x < 1.25 && -p.z > 0.45 && -p.z < 4.45 && p.y > 2.2 && p.y < 3.4;
+    eyeHeight = inLoft ? 1.05 : EYE_M;
     applyLook();
   }
   hideArc();
@@ -696,13 +701,15 @@ function pollXR(dt) {
         flying = true;
         rig.position.addScaledVector(d, FLY_SPEED * Math.max(0.55, Math.abs(sy)) * dt * rig.scale.x);
         rig.position.y = Math.max(GRADE_M, rig.position.y);
-      } else if (pitchDeg >= FLY_PITCH_THRESHOLD_DEG) {
-        pointingUp = true;
-        vr.flyHold += dt;
-        if (vr.flyHold >= FLY_LAUNCH_DELAY_SEC) { vr.flyLatched = true; flying = true; pulseHaptics(src, 0.95, 220); }
       } else {
-        vr.flyHold = 0;
         aiming = true; aimO.copy(o); aimD.copy(d);
+        if (pitchDeg >= FLY_PITCH_THRESHOLD_DEG) {
+          pointingUp = true;
+          vr.flyHold += dt;
+          if (vr.flyHold >= FLY_LAUNCH_DELAY_SEC) { vr.flyLatched = true; aiming = false; flying = true; pulseHaptics(src, 0.95, 220); }
+        } else {
+          vr.flyHold = 0;
+        }
       }
     } else if (trigger && Math.abs(sy) > 0.2) {
       const step = -sy * dt * rig.scale.x;
@@ -729,7 +736,7 @@ function pollXR(dt) {
   if (btnX && !vr.prevX) { setScheme(schemes.cycle(1).id); pulseHaptics(vr.src, 0.55, 60); }
   if (btnY && !vr.prevY) { ceilBtn.click(); pulseHaptics(vr.src, 0.55, 60); }
   vr.prevA = btnA; vr.prevB = btnB; vr.prevX = btnX; vr.prevY = btnY;
-  if (flying || pointingUp) hideArc();
+  if (flying) hideArc();
   else if (aiming) updateArc(aimO, aimD);
   else if (vr.wasAiming && !vr.flyLatched) { executeTeleport(); pulseHaptics(vr.src, 0.35, 45); }
   if (!aiming && !flying && !pointingUp) vr.flyLatched = false;
