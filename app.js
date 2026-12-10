@@ -4,7 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=89dfeb2e15';
+import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=3550790577';
 
 const ASSET_V = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (url) => (ASSET_V ? `${url}?v=${ASSET_V}` : url);
@@ -346,6 +346,17 @@ function floorBelow(p, maxUp = 0.45) {
   ray.set(new THREE.Vector3(p.x, p.y + maxUp + 0.05, p.z), DOWN);
   ray.far = 6;
   const hit = ray.intersectObjects(groups.walkable, false).find((h) => upFacing(h, 0.5));
+  return hit ? hit.point.y : null;
+}
+
+function findFlightLanding(prevY, nextY, feetX, feetZ) {
+  if (nextY >= prevY - 1e-4) return null;
+  const walkables = groups.walkable.filter((o) => o.visible);
+  ray.set(new THREE.Vector3(feetX, prevY + 0.05, feetZ), DOWN);
+  ray.far = (prevY - nextY) + 0.10;
+  const hit = ray.intersectObjects(walkables, false).find(
+    (h) => upFacing(h, 0.5) && h.point.y <= prevY + 0.05 && h.point.y >= nextY - 0.05
+  );
   return hit ? hit.point.y : null;
 }
 
@@ -723,7 +734,8 @@ const vr = { wasAiming: false, flyLatched: false, flyHold: 0, turnCooldown: 0, g
 const tmpQ = new THREE.Quaternion();
 
 function pollXR(dt) {
-  let aiming = false, flying = vr.flyLatched, pointingUp = false, flyMovedDown = false, grip = false;
+  const prevY = rig.position.y;
+  let aiming = false, flying = vr.flyLatched, pointingUp = false, grip = false;
   let btnA = false, btnB = false, btnX = false, btnY = false;
   const aimO = new THREE.Vector3(), aimD = new THREE.Vector3();
   vr.turnCooldown = Math.max(0, vr.turnCooldown - dt);
@@ -733,65 +745,62 @@ function pollXR(dt) {
     const sx = gp.axes.length >= 4 ? gp.axes[2] : (gp.axes[0] || 0);
     const sy = gp.axes.length >= 4 ? gp.axes[3] : (gp.axes[1] || 0);
     const trigger = !!gp.buttons[0]?.pressed;
+    const isLeft = src.handedness === 'left';
     if (gp.buttons[1]?.pressed || ctrl.userData.squeezeHeld) { grip = true; vr.src = src; }
-    if (src.handedness === 'left') {
+    if (isLeft) {
       if (gp.buttons[4]?.pressed) { btnX = true; vr.src = src; }
       if (gp.buttons[5]?.pressed) { btnY = true; vr.src = src; }
     } else {
       if (gp.buttons[4]?.pressed) { btnA = true; vr.src = src; }
       if (gp.buttons[5]?.pressed) { btnB = true; vr.src = src; }
     }
-    if (Math.abs(sx) > 0.65 && vr.turnCooldown <= 0) { rig.rotation.y -= Math.sign(sx) * Math.PI / 6; vr.turnCooldown = 0.28; }
+    if ((!vr.flyLatched || !isLeft) && Math.abs(sx) > 0.65 && vr.turnCooldown <= 0) { rig.rotation.y -= Math.sign(sx) * Math.PI / 6; vr.turnCooldown = 0.28; }
     const o = new THREE.Vector3(), d = new THREE.Vector3(0, 0, -1);
     ctrl.getWorldPosition(o);
-    d.applyQuaternion(ctrl.getWorldQuaternion(tmpQ)).normalize();
+    const q = ctrl.getWorldQuaternion(tmpQ);
+    d.applyQuaternion(q).normalize();
     const pitchDeg = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
-    if (!trigger && (vr.flyLatched || sy < -0.45)) {
+    if (vr.flyLatched) {
+      flying = true;
       vr.src = src;
-      if (vr.flyLatched) {
-        flying = true;
-        if (Math.abs(sy) > 0.2) {
-          const step = -sy * FLY_SPEED * dt * rig.scale.x;
-          rig.position.addScaledVector(d, step);
-          if (d.y * (-sy) < -0.02) flyMovedDown = true;
-          rig.position.y = Math.max(GRADE_M, rig.position.y);
-        }
+      const spd = FLY_SPEED * dt * rig.scale.x;
+      if (trigger) {
+        const head = new THREE.Vector3(); camera.getWorldDirection(head);
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()));
+        if (Math.abs(sy) > 0.15) rig.position.addScaledVector(head, -sy * spd);
+        if (isLeft && Math.abs(sx) > 0.15) rig.position.addScaledVector(right, sx * spd);
       } else {
-        aiming = true; aimO.copy(o); aimD.copy(d);
-        if (pitchDeg >= FLY_PITCH_THRESHOLD_DEG) {
-          pointingUp = true;
-          vr.flyHold += dt;
-          if (vr.flyHold >= FLY_LAUNCH_DELAY_SEC) { vr.flyLatched = true; aiming = false; flying = true; pulseHaptics(src, 0.95, 220); }
-        } else {
-          vr.flyHold = 0;
-        }
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+        if (Math.abs(sy) > 0.15) rig.position.addScaledVector(d, -sy * spd);
+        if (isLeft && Math.abs(sx) > 0.15) rig.position.addScaledVector(right, sx * spd);
+      }
+    } else if (!trigger && sy < -0.45) {
+      vr.src = src;
+      aiming = true; aimO.copy(o); aimD.copy(d);
+      if (pitchDeg >= FLY_PITCH_THRESHOLD_DEG) {
+        pointingUp = true;
+        vr.flyHold += dt;
+        if (vr.flyHold >= FLY_LAUNCH_DELAY_SEC) { vr.flyLatched = true; aiming = false; flying = true; pulseHaptics(src, 0.95, 220); }
+      } else {
+        vr.flyHold = 0;
       }
     } else if (trigger && Math.abs(sy) > 0.2) {
       const step = -sy * dt * rig.scale.x;
-      if (vr.flyLatched) {
-        flying = true;
-        const head = new THREE.Vector3(); camera.getWorldDirection(head);
-        rig.position.addScaledVector(head, step * FLY_SPEED);
-        if (head.y * (-sy) < -0.02) flyMovedDown = true;
-        rig.position.y = Math.max(GRADE_M, rig.position.y);
-      } else {
-        const walk = new THREE.Vector3(d.x, 0, d.z).normalize().multiplyScalar(step * WALK_SPEED);
-        if (dollhouse) rig.position.add(walk); else tryMove(walk);
-      }
+      const walk = new THREE.Vector3(d.x, 0, d.z).normalize().multiplyScalar(step * WALK_SPEED);
+      if (dollhouse) rig.position.add(walk); else tryMove(walk);
     }
   });
-  if (vr.flyLatched && flyMovedDown) {
-    const fy = floorBelow(rig.position, 0.30);
-    if (fy !== null) {
-      rig.position.y = fy;
+  if (vr.flyLatched && rig.position.y < prevY) {
+    rig.updateMatrixWorld();
+    const headW = new THREE.Vector3(); camera.getWorldPosition(headW);
+    const landY = findFlightLanding(prevY, rig.position.y, headW.x, headW.z);
+    if (landY !== null) {
+      rig.position.y = landY;
       vr.flyLatched = false;
       vr.flyHold = 0;
       pulseHaptics(vr.src, 0.45, 70);
-    } else if (rig.position.y <= GRADE_M) {
-      rig.position.y = GRADE_M;
-      vr.flyLatched = false;
-      vr.flyHold = 0;
-      pulseHaptics(vr.src, 0.45, 70);
+    } else if (rig.position.y < -3.5) {
+      rig.position.y = -3.5;
     }
   }
   if (!pointingUp && !flying) vr.flyHold = 0;
