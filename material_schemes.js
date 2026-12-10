@@ -1,4 +1,4 @@
-import { getProceduralMaps } from './procedural_maps.js?v=81ae82c8be';
+import { getProceduralMaps } from './procedural_maps.js?v=89dfeb2e15';
 
 export const MATERIAL_SCHEMES = [
   {
@@ -6,7 +6,7 @@ export const MATERIAL_SCHEMES = [
     label: 'Classic White & Navy',
     short: 'White & Navy',
     summary: 'Crisp white bevel lap siding · navy standing-seam metal roof · honey white oak',
-    swatches: ['#e8e8e4', '#364b6b', '#d9b589'],
+    swatches: ['#e8e8e4', '#15233d', '#d9b589'],
     overrides: {},
   },
   {

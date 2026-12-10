@@ -4,7 +4,7 @@ import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { VRButton } from 'three/addons/webxr/VRButton.js';
-import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=81ae82c8be';
+import { MATERIAL_SCHEMES, createSchemeController } from './material_schemes.js?v=89dfeb2e15';
 
 const ASSET_V = new URL(import.meta.url).searchParams.get('v') || '';
 const withV = (url) => (ASSET_V ? `${url}?v=${ASSET_V}` : url);
@@ -490,6 +490,7 @@ let layersBeforeDollhouse = null;
 function setDollhouse(on) {
   if (on === dollhouse) return;
   dollhouse = on;
+  if (on) { vr.flyLatched = false; vr.flyHold = 0; }
   document.getElementById('btn-dollhouse')?.classList.toggle('active', on);
   rig.scale.setScalar(on ? DOLLHOUSE_SCALE : 1);
   if (on) {                                   // giant standing south of the house, facing north
@@ -722,7 +723,7 @@ const vr = { wasAiming: false, flyLatched: false, flyHold: 0, turnCooldown: 0, g
 const tmpQ = new THREE.Quaternion();
 
 function pollXR(dt) {
-  let aiming = false, flying = false, pointingUp = false, grip = false;
+  let aiming = false, flying = vr.flyLatched, pointingUp = false, flyMovedDown = false, grip = false;
   let btnA = false, btnB = false, btnX = false, btnY = false;
   const aimO = new THREE.Vector3(), aimD = new THREE.Vector3();
   vr.turnCooldown = Math.max(0, vr.turnCooldown - dt);
@@ -745,12 +746,16 @@ function pollXR(dt) {
     ctrl.getWorldPosition(o);
     d.applyQuaternion(ctrl.getWorldQuaternion(tmpQ)).normalize();
     const pitchDeg = THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(d.y, -1, 1)));
-    if (!trigger && sy < -0.45) {
+    if (!trigger && (vr.flyLatched || sy < -0.45)) {
       vr.src = src;
       if (vr.flyLatched) {
         flying = true;
-        rig.position.addScaledVector(d, FLY_SPEED * Math.max(0.55, Math.abs(sy)) * dt * rig.scale.x);
-        rig.position.y = Math.max(GRADE_M, rig.position.y);
+        if (Math.abs(sy) > 0.2) {
+          const step = -sy * FLY_SPEED * dt * rig.scale.x;
+          rig.position.addScaledVector(d, step);
+          if (d.y * (-sy) < -0.02) flyMovedDown = true;
+          rig.position.y = Math.max(GRADE_M, rig.position.y);
+        }
       } else {
         aiming = true; aimO.copy(o); aimD.copy(d);
         if (pitchDeg >= FLY_PITCH_THRESHOLD_DEG) {
@@ -767,19 +772,42 @@ function pollXR(dt) {
         flying = true;
         const head = new THREE.Vector3(); camera.getWorldDirection(head);
         rig.position.addScaledVector(head, step * FLY_SPEED);
+        if (head.y * (-sy) < -0.02) flyMovedDown = true;
+        rig.position.y = Math.max(GRADE_M, rig.position.y);
       } else {
         const walk = new THREE.Vector3(d.x, 0, d.z).normalize().multiplyScalar(step * WALK_SPEED);
         if (dollhouse) rig.position.add(walk); else tryMove(walk);
       }
     }
   });
+  if (vr.flyLatched && flyMovedDown) {
+    const fy = floorBelow(rig.position, 0.30);
+    if (fy !== null) {
+      rig.position.y = fy;
+      vr.flyLatched = false;
+      vr.flyHold = 0;
+      pulseHaptics(vr.src, 0.45, 70);
+    } else if (rig.position.y <= GRADE_M) {
+      rig.position.y = GRADE_M;
+      vr.flyLatched = false;
+      vr.flyHold = 0;
+      pulseHaptics(vr.src, 0.45, 70);
+    }
+  }
   if (!pointingUp && !flying) vr.flyHold = 0;
   vr.gripHold = grip ? vr.gripHold + dt : 0;
   if (grip && vr.gripHold - dt < 1.0 && vr.gripHold >= 1.0) { setDollhouse(!dollhouse); pulseHaptics(vr.src, 0.95, 200); }
-  if (btnA && !vr.prevA) { roofBtn.click(); pulseHaptics(vr.src, 0.55, 60); }
+  if (btnA && !vr.prevA) {
+    const want = !(roofBtn.classList.contains('active') || ceilBtn.classList.contains('active'));
+    roofBtn.classList.toggle('active', want);
+    ceilBtn.classList.toggle('active', want);
+    applyVisibility();
+    pulseHaptics(vr.src, 0.55, 60);
+  }
   if (btnB && !vr.prevB) {
     vr.vpIndex = (vr.vpIndex + 1) % VIEWPOINTS.length;
     setDollhouse(false);
+    vr.flyLatched = false; vr.flyHold = 0;
     rig.position.copy(VIEWPOINTS[vr.vpIndex].at);
     pulseHaptics(vr.src, 0.55, 60);
   }
@@ -789,7 +817,6 @@ function pollXR(dt) {
   if (flying) hideArc();
   else if (aiming) updateArc(aimO, aimD);
   else if (vr.wasAiming && !vr.flyLatched) { executeTeleport(); pulseHaptics(vr.src, 0.35, 45); }
-  if (!aiming && !flying && !pointingUp) vr.flyLatched = false;
   vr.wasAiming = aiming;
 }
 
